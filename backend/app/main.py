@@ -9,12 +9,13 @@ import re
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from . import analysis, demo
+from . import analysis, coaching, demo, platforms
 from .cf_client import CFClient, CodeforcesError, HandleNotFound
 
 HANDLE_RE = re.compile(r"^[A-Za-z0-9_.\-]{2,24}$")
@@ -64,10 +65,18 @@ async def health():
 
 
 @app.get("/api/analyze/{handle}")
-async def analyze(handle: str, focus: str | None = Query(None, max_length=40), refresh: bool = False):
+async def analyze(
+    handle: str,
+    focus: str | None = Query(None, max_length=40),
+    refresh: bool = False,
+    goal: Literal["weak", "strong", "rank", "speed", "warmup"] = "weak",
+    blocker: Literal["ideas", "bugs", "slow", "topics", "habit"] | None = None,
+    page: int = Query(0, ge=0, le=20),
+):
+    options = {"focus": focus, "goal": goal, "blocker": blocker, "page": page}
     if handle.lower() == "demo":
         info, rating, submissions, problemset = demo.build()
-        return analysis.analyze(info, rating, submissions, problemset, focus=focus, demo=True)
+        return coaching.report(info, rating, submissions, problemset, demo=True, **options)
 
     handle = _check_handle(handle)
     if refresh:
@@ -77,7 +86,30 @@ async def analyze(handle: str, focus: str | None = Query(None, max_length=40), r
             _last_refresh[handle.lower()] = time.time()
 
     info, rating, submissions, problemset = await _fetch_all(handle)
-    return analysis.analyze(info, rating, submissions, problemset, focus=focus)
+    return coaching.report(info, rating, submissions, problemset, **options)
+
+
+@app.get("/api/roadmap/{handle}")
+async def roadmap(
+    handle: str,
+    months: int = Query(4, ge=1, le=12),
+    goal: Literal["weak", "strong", "rank"] = "rank",
+    hours: float | None = Query(None, ge=1, le=60),
+):
+    """A dated practice plan towards the next rank."""
+    is_demo = handle.lower() == "demo"
+    data = demo.build() if is_demo else await _fetch_all(_check_handle(handle))
+    return coaching.roadmap(*data, months=months, goal=goal, hours=hours, demo=is_demo)
+
+
+@app.get("/api/platform/{platform}/{handle}")
+async def platform_profile(platform: Literal["codechef", "atcoder"], handle: str):
+    if not platforms.HANDLE_RE.match(handle):
+        raise HTTPException(400, "That handle has characters this site does not allow.")
+    try:
+        return await platforms.fetch(platform, handle)
+    except platforms.PlatformError as exc:
+        raise HTTPException(502, str(exc))
 
 
 @app.get("/api/solved/{handle}")

@@ -193,7 +193,7 @@ def target_band(attempted, solved_at, rating: int | None) -> dict[str, Any]:
 def reason_for(row: dict[str, Any]) -> str:
     tag, tried, solved = row["tag"], row["attempted"], row["solved"]
     if tried == 0:
-        return f"You haven't tried a {tag} problem yet."
+        return f"You haven't tried any {tag} problems yet."
     if solved == 0:
         plural = "problem" if tried == 1 else "problems"
         return f"You've tried {tried} {tag} {plural} and haven't solved one yet."
@@ -202,10 +202,65 @@ def reason_for(row: dict[str, Any]) -> str:
     return f"You've solved {solved} of {tried} {tag} problems{tail}."
 
 
-def recommend(problemset, solved_keys, attempted_keys, tag_rows, band, count=10, focus=None):
+def strong_tags(tag_rows, count=5) -> list[dict[str, Any]]:
+    """The tags with real evidence of strength, strongest first."""
+    proven = [r for r in tag_rows if r["solved"] >= 3 and r["attempted"] >= 5]
+    return sorted(proven, key=lambda r: (r["weakness"], r["tag"]))[:count]
+
+
+def goal_band(band: dict[str, Any], goal: str) -> dict[str, Any]:
+    """Shift the practice range to suit what the programmer asked for."""
+    shift = {"strong": 100, "speed": -200, "warmup": -400}.get(goal, 0)
+    low = min(max(band["low"] + shift, 800), 3300)
+    return {**band, "low": low, "high": low + 200}
+
+
+def relative_need(tag_rows) -> dict[str, float]:
+    """Weakness compared with the person's own best tags, so gaps stand out at any level."""
+    best = min((r["weakness"] for r in tag_rows), default=0)
+    return {r["tag"]: max(0.01, r["weakness"] - 0.9 * best) for r in tag_rows}
+
+
+def tag_importance(problemset, low: int, high: int) -> dict[str, float]:
+    """Share of the problems in a rating range that carry each tag."""
+    pool = [p for p in problemset.values() if p["rating"] and low <= p["rating"] <= high]
+    counts = Counter(t for p in pool for t in p["tags"])
+    return {t: c / len(pool) for t, c in counts.items()} if pool else {}
+
+
+def goal_weights(goal: str, tag_rows, importance: dict[str, float]) -> dict[str, float]:
+    """Which tags to practise for a goal, and how much each one counts."""
+    if goal == "strong":
+        strong = strong_tags(tag_rows)
+        if strong:
+            return {r["tag"]: 1 - r["weakness"] for r in strong}
+    if goal == "rank":
+        # Weak tags that also come up often at this level pay off soonest.
+        need = relative_need(tag_rows)
+        scored = {r["tag"]: need[r["tag"]] * math.sqrt(importance[r["tag"]])
+                  for r in tag_rows if importance.get(r["tag"], 0) >= 0.05}
+        return dict(sorted(scored.items(), key=lambda kv: (-kv[1], kv[0]))[:6])
+    if goal in ("speed", "warmup"):
+        return {r["tag"]: 0.3 + importance.get(r["tag"], 0) for r in tag_rows}
+    return {r["tag"]: r["weakness"] for r in tag_rows[:5]}
+
+
+def goal_reason(goal: str, row: dict[str, Any], problem: dict[str, Any]) -> str:
+    if goal == "speed":
+        return "Close to your level. Set a 40-minute timer and submit only when you are sure."
+    if goal == "warmup":
+        return "Below your level on purpose. Aim for a first-try Accepted in 20 minutes."
+    if goal == "strong":
+        return f"{reason_for(row)} This one pushes a strength further."
+    return reason_for(row)
+
+
+def recommend(problemset, solved_keys, attempted_keys, tag_rows, band, count=10, focus=None, goal="weak", page=0):
     by_tag = {r["tag"]: r for r in tag_rows}
-    targets = [by_tag[focus]] if focus in by_tag else tag_rows[:5]
-    weights = {r["tag"]: r["weakness"] for r in targets}
+    if focus in by_tag:
+        weights = {focus: by_tag[focus]["weakness"]}
+    else:
+        weights = goal_weights(goal, tag_rows, tag_importance(problemset, band["low"], band["high"]))
     if not weights:
         return []
 
@@ -230,19 +285,31 @@ def recommend(problemset, solved_keys, attempted_keys, tag_rows, band, count=10,
 
     pool.sort(key=lambda p: (-score(p), p["key"]))
     limit = count if focus in by_tag else MAX_PER_TAG
+    # Each page is picked the same way from what earlier pages left over.
+    for _ in range(page):
+        shown = {p["key"] for p, _ in _diverse(pool, weights, count, limit)}
+        pool = [p for p in pool if p["key"] not in shown]
+    return [
+        {
+            **{k: p[k] for k in ("key", "contestId", "index", "name", "rating", "tags", "solvedCount")},
+            "url": problem_url(p),
+            "focusTag": primary,
+            "reason": goal_reason("weak" if focus in by_tag else goal, by_tag[primary], p),
+            "attempted": p["key"] in attempted_keys,
+        }
+        for p, primary in _diverse(pool, weights, count, limit)
+    ]
+
+
+def _diverse(pool, weights, count, limit):
+    """Take the best problems in order, but at most `limit` per tag."""
     picked, per_tag = [], Counter()
     for p in pool:
         primary = max((t for t in p["tags"] if t in weights), key=lambda t: weights[t])
         if per_tag[primary] >= limit:
             continue
         per_tag[primary] += 1
-        picked.append({
-            **{k: p[k] for k in ("key", "contestId", "index", "name", "rating", "tags", "solvedCount")},
-            "url": problem_url(p),
-            "focusTag": primary,
-            "reason": reason_for(by_tag[primary]),
-            "attempted": p["key"] in attempted_keys,
-        })
+        picked.append((p, primary))
         if len(picked) == count:
             break
     return picked
@@ -277,8 +344,8 @@ def verdict_summary(verdicts: Counter) -> list[dict[str, Any]]:
     return rows
 
 
-def analyze(info, rating_changes, submissions, problemset_raw, focus=None, now=None, demo=False):
-    now = now or time.time()
+def prepare(info, submissions, problemset_raw) -> dict[str, Any]:
+    """The shared groundwork: problems, solves, tag scores and practice range."""
     problemset = index_problemset(problemset_raw)
     attempted, solved_at, verdicts = read_submissions(submissions)
 
@@ -289,10 +356,26 @@ def analyze(info, rating_changes, submissions, problemset_raw, focus=None, now=N
             p["rating"] = problemset[key]["rating"] or p.get("rating")
 
     rating = info.get("rating")
-    rows = tag_profile(attempted, solved_at, problemset, rating)
-    band = target_band(attempted, solved_at, rating)
+    return {
+        "problemset": problemset,
+        "attempted": attempted,
+        "solved_at": solved_at,
+        "verdicts": verdicts,
+        "rating": rating,
+        "rows": tag_profile(attempted, solved_at, problemset, rating),
+        "band": target_band(attempted, solved_at, rating),
+    }
+
+
+def analyze(info, rating_changes, submissions, problemset_raw, focus=None, now=None, demo=False,
+            goal="weak", page=0, ctx=None):
+    now = now or time.time()
+    ctx = ctx or prepare(info, submissions, problemset_raw)
+    problemset, attempted, solved_at = ctx["problemset"], ctx["attempted"], ctx["solved_at"]
+    verdicts, rating, rows, band = ctx["verdicts"], ctx["rating"], ctx["rows"], ctx["band"]
     focus = focus if focus in {r["tag"] for r in rows} else None
-    recs = recommend(problemset, set(solved_at), set(attempted), rows, band, focus=focus)
+    rec_band = band if focus else goal_band(band, goal)
+    recs = recommend(problemset, set(solved_at), set(attempted), rows, rec_band, focus=focus, goal=goal, page=page)
 
     day = 24 * 3600
     solved_last_30 = sum(1 for t in solved_at.values() if t >= now - 30 * day)
@@ -337,6 +420,9 @@ def analyze(info, rating_changes, submissions, problemset_raw, focus=None, now=N
             "solvedPrev30": solved_prev_30,
         },
         "band": band,
+        "recBand": rec_band,
+        "goal": goal,
+        "page": page,
         "focus": focus,
         "tags": rows,
         "recommendations": recs,
