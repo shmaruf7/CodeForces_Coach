@@ -8,6 +8,10 @@ A personal Codeforces practice coach. Enter a handle and CF Coach finds the prob
 
 ## What it does
 
+- **Questions first.** CF Coach asks what you want (fix weak points, build strengths, reach the next rank, contest speed, easy warm-up) and what usually stops you, then adapts.
+- **Coach's comments.** A headline on how the handle is doing and up to six remarks on trend, difficulty, topics and accuracy, most with a button that opens matching problems.
+- **Roadmap to the next rank.** Pick 2, 4, 6 or 12 months. The weekly amount is read from your handle, and only asked when there is too little recent practice. You get dated topic blocks with real problems, and odds from a trained model.
+- **CodeChef and AtCoder.** Optional handles add rating, best, solve count and recent form.
 - **Weakest tags.** Every common tag gets a weakness score from 0 to 1, based on how often you fail it, how far your solves in it sit below your rating, and how much you avoid it compared with the whole problemset.
 - **Practise these next.** Ten unsolved problems rated 100 to 300 above your level. Each one targets one of your weakest tags. Click a tag to focus the list on it.
 - **Progress.** Rating history with rank bands, verdict breakdown, a one-year activity heatmap, and problems you tried but never solved.
@@ -37,12 +41,16 @@ cf-coach/
 │   │   ├── cf_client.py    Codeforces API calls, 2-second throttle, retries
 │   │   ├── cache.py        In-memory cache with expiry
 │   │   ├── analysis.py     Tag scores, practice range, recommendations
+│   │   ├── coaching.py     Habits, comments, roadmap
+│   │   ├── model.py        Uses the trained numbers in model.json
+│   │   ├── platforms.py    CodeChef and AtCoder profiles
 │   │   └── demo.py         Generated demo data
+│   ├── ml/                 Collects data and trains the roadmap model
 │   ├── tests/              pytest tests
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
-│   │   ├── pages/          Home, Dashboard, Practice list
+│   │   ├── pages/          Home, Dashboard, Roadmap, Practice list
 │   │   ├── components/     Charts, cards, navigation
 │   │   ├── styles.css      Colours, type and layout
 │   │   └── config.ts       Your GitHub link and handle
@@ -186,11 +194,31 @@ Only if you want them on separate domains:
 | `GET /api/analyze/{handle}` | Full report: profile, tag scores, recommendations, rating history, activity, verdicts |
 | `GET /api/analyze/{handle}?focus=dp` | Same, with recommendations limited to one tag |
 | `GET /api/analyze/{handle}?refresh=true` | Re-fetch from Codeforces (at most once a minute per handle) |
+| `GET /api/analyze/{handle}?goal=rank&blocker=slow&page=1` | `goal`: weak, strong, rank, speed, warmup. `blocker`: ideas, bugs, slow, topics, habit. `page` gives different problems |
+| `GET /api/roadmap/{handle}?months=4&goal=rank&hours=6` | Roadmap for 1 to 12 months. Leave out `hours` to use the pace of the handle |
+| `GET /api/platform/codechef/{handle}` | CodeChef profile summary. Also `atcoder` |
 | `GET /api/solved/{handle}` | Keys of all solved problems, used to sync the practice list |
 
 Use `demo` as the handle for generated data.
 
+## The roadmap model
+
+`backend/app/model.json` holds a logistic regression that estimates the chance of touching a target rating within some months. The file also records its test scores, measured on people who were left out of training. To train it again:
+
+```bash
+cd backend
+pip install -r requirements-train.txt
+python ml/collect.py --out ../../histories.jsonl --users 300
+python ml/train.py --data ../../histories.jsonl
+```
+
+Collecting takes several seconds per user because of the Codeforces rate limit, and can be stopped and resumed. Keep the data file out of the repository.
+
+Limits: it learned from people who kept competing, and it finds patterns, not causes. More practice goes with better odds, but that does not prove how much practice alone adds.
+
 ## Notes
+
+- CodeChef has no public profile API, so its numbers are read from the profile page and can break if that page changes.
 
 - Codeforces allows about one API request every two seconds. A first analysis makes four requests, so it takes around ten seconds. Later visits load from the cache.
 - Gym contests are ignored. Problems without a rating are left out of recommendations.
@@ -198,7 +226,7 @@ Use `demo` as the handle for generated data.
 
 ## Ideas for the next version
 
-- A trained model that predicts your chance of solving each problem (logistic regression, then gradient boosting), shown on every problem card
+- Contests from Codeforces problems, hosted by site admins
 - Team view for ICPC: weak tags across three handles
 - Upsolve list built from the contests you took part in
 - Dark mode
