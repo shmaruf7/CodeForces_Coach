@@ -1,0 +1,4 @@
+# Only needed for retraining app/model.json with ml/train.py. The site itself doesn't need these.
+-r requirements.txt
+numpy>=2
+scikit-learn>=1.10

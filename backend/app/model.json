@@ -1,0 +1,87 @@
+{
+ "trained": "2026-12-23",
+ "reach": {
+  "weights": {
+   "need": -0.1385,
+   "log_months": 0.80694,
+   "need_per_month": -1.72975,
+   "practice": 0.9294,
+   "contests_planned": 1.38633,
+   "trend": 0.03624,
+   "peak": 0.47143,
+   "contests_so_far": -0.6233,
+   "difficulty": 0.10281,
+   "rating": -0.32474
+  },
+  "intercept": 0.33832,
+  "test": {
+   "people": 273,
+   "rows": 17482,
+   "testPeople": 69,
+   "baseRate": 0.293,
+   "logistic": {
+    "auc": 0.868,
+    "brier": 0.1249
+   },
+   "boostedTrees": {
+    "auc": 0.872,
+    "brier": 0.1211
+   },
+   "alwaysBaseRate": {
+    "brier": 0.1954
+   },
+   "calibration": [
+    {
+     "said": 0.03,
+     "happened": 0.05,
+     "n": 1463
+    },
+    {
+     "said": 0.14,
+     "happened": 0.12,
+     "n": 497
+    },
+    {
+     "said": 0.25,
+     "happened": 0.23,
+     "n": 311
+    },
+    {
+     "said": 0.35,
+     "happened": 0.34,
+     "n": 239
+    },
+    {
+     "said": 0.45,
+     "happened": 0.41,
+     "n": 253
+    },
+    {
+     "said": 0.55,
+     "happened": 0.55,
+     "n": 196
+    },
+    {
+     "said": 0.64,
+     "happened": 0.61,
+     "n": 222
+    },
+    {
+     "said": 0.75,
+     "happened": 0.58,
+     "n": 208
+    },
+    {
+     "said": 0.85,
+     "happened": 0.73,
+     "n": 223
+    },
+    {
+     "said": 0.94,
+     "happened": 0.95,
+     "n": 228
+    }
+   ]
+  }
+ }
+}
