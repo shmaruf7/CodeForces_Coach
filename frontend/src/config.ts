@@ -1,3 +1,4 @@
-// Edit these two lines after you push the project to GitHub.
-export const GITHUB_URL = 'https://github.com/your-username/cf-coach'
-export const AUTHOR_HANDLE = 'M_41_M'
+// Shown in the site's navigation and footer.
+export const GITHUB_URL = 'https://github.com/shmaruf7/CodeForces_Coach'
+export const AUTHOR_NAME = 'Shahadat Hossain Maruf'
+export const AUTHOR_HANDLE = 'shmaruf'

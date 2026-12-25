@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { AUTHOR_HANDLE, GITHUB_URL } from '../config'
+import { AUTHOR_HANDLE, AUTHOR_NAME, GITHUB_URL } from '../config'
 import { go } from '../format'
 import { getLastHandle, usePractice } from '../storage'
 
@@ -70,7 +70,7 @@ export function Footer() {
           <span>CF Coach</span>
         </div>
         <p>
-          Built by {AUTHOR_HANDLE} between contests. Uses the public Codeforces API and isn't affiliated with Codeforces.
+          Built by {AUTHOR_NAME} ({AUTHOR_HANDLE}) between contests. Uses the public Codeforces API and isn't affiliated with Codeforces.
         </p>
         <a href={GITHUB_URL} target="_blank" rel="noreferrer">Source on GitHub</a>
       </div>
