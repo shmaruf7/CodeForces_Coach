@@ -280,4 +280,4 @@ Released under the [MIT License](LICENSE).
 
 ## Acknowledgements
 
-Built by [M_41_M](https://codeforces.com/profile/M_41_M). Data comes from the [Codeforces API](https://codeforces.com/apiHelp), CodeChef, AtCoder and [AtCoder Problems](https://kenkoooo.com/atcoder/). CF Coach is an independent project and is not affiliated with any of these sites.
+Built by Shahadat Hossain Maruf ([shmaruf](https://codeforces.com/profile/shmaruf)). Data comes from the [Codeforces API](https://codeforces.com/apiHelp), CodeChef, AtCoder and [AtCoder Problems](https://kenkoooo.com/atcoder/). CF Coach is an independent project and is not affiliated with any of these sites.
